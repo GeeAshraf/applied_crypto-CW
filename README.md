@@ -1,217 +1,52 @@
-# Applied Cryptography — Milestone 2
-## DES-ECB Client–Server Encryption System
+Legacy Bank — Applied Cryptography
+KH6037CMD · Coventry University Egypt, The Knowledge Hub
 
-**Module:** KH6037CMD — Applied Cryptography  
-**University:** Coventry University Egypt — The Knowledge Hub  
-**Project:** Legacy Bank — Symmetric Transaction Encryption  
-**Language:** Python 3
+Legacy Bank is a Python coursework project that follows a simulated payment from client to server. It starts with a fixed-key DES-ECB tunnel and upgrades the connection to authenticate the bank, verify who signed each payment, encrypt the traffic and detect changes to saved records. Use fictional payment text such as Ganna100 when running it locally.
+How a payment works
+1. The client and server agree on the allowed algorithms and exchange fresh Diffie–Hellman (DH) public values. The server signs the handshake with its RSA private key. The client checks the bank certificate against its trusted certificate authority and verifies the signature.
+2. Both sides calculate the DH shared secret and use HKDF-SHA-256 to derive two AES keys, one for requests and one for replies.
+3. The client signs the payment text, session ID and transaction number, then sends the signed payment through AES-256-GCM. The server checks the authentication tag and client signature before recording the payment and returning an encrypted receipt.
+4. After every two payments, both sides update their traffic keys using HMAC-SHA256. The session ID stays the same. A key fingerprint in the terminal lets you see when rotation occurs.
+5. The audit tool checks the saved payments against an HMAC-SHA256 chain and a trusted checkpoint. The payment log contains plaintext test data. The chain protects its integrity.
+Run the complete system
+Use Python 3 and open two terminals at the repository root. The combined implementation uses the Python standard library.
 
-## 1. Project Overview
+Terminal 1 — set up a fresh checkout once
+python3 M3_M4/pki_setup.py
+Wait for Ready. This creates local certificates, keys, an audit checkpoint and an empty payment log. On later runs, go straight to the server command. Keep the generated keys private.
 
-This project implements a symmetric encryption system for the Legacy Bank scenario as part of the KH6037CMD Applied Cryptography coursework.
+Terminal 1 — start the bank server
+python3 M3_M4/server.py
+Leave it listening on 127.0.0.1:5004.
 
-The system demonstrates encrypted transaction communication between a client and server using TCP/IP sockets.
+Terminal 2 — check the algorithm policy and connect
+python3 M3_M4/controls.py
+python3 M3_M4/client.py
+The first command requests DES and MD5 in turn. The server rejects each request before key exchange. The second command starts a client using the approved algorithms. Enter these lines one at a time at the transaction prompt.
+Ganna100
+Ganna200
+Ganna300
+/quit
+The first two payments use key version 1. The third shows KEY ROTATED, key version 2, a different fingerprint and ACCEPTED 3 in the same session. After /quit, the server waits for another client. Press Control+C in Terminal 1 to stop it.
+Check the payment history
+Run these commands at the shell prompt in Terminal 2.
+python3 M3_M4/audit.py
+python3 M3_M4/audit.py --tamper
+The first command verifies the original log. With the sample payments above, the second command changes Ganna100 to Ganna900 in a temporary copy. The verifier identifies the altered record, then rechecks the original. Record numbers accumulate across sessions.
 
-Following the coursework requirements, the implementation uses the **Data Encryption Standard (DES)** in **Electronic Codebook (ECB)** mode with a static, hardcoded 64-bit key.
-
-The project also demonstrates the security weakness of ECB mode, where identical plaintext blocks produce identical ciphertext blocks.
-
-## 2. Project Objectives
-
-- Implement symmetric encryption using DES in ECB mode.
-- Establish TCP/IP communication between a Python client and server.
-- Use the same hardcoded 64-bit key for encryption and decryption.
-- Encrypt transaction messages before transmission.
-- Decrypt and display received transactions on the server.
-- Demonstrate the repeated-block weakness of ECB mode.
-
-## 3. Technologies Used
-
-| Technology | Purpose |
-|---|---|
-| Python 3 | Programming language |
-| PyCryptodome | DES encryption and decryption |
-| DES | Symmetric block cipher |
-| ECB | Block cipher operation mode |
-| TCP/IP Sockets | Client–server communication |
-| PKCS#7-style padding | Padding messages to the DES block size |
-
-## 4. Project Files
-
-```text
-applied_crypto-CW/
-│
-├── client.py
-├── server.py
-├── des_ecb.py
-└── README.md
-```
-
-**client.py** — Accepts a transaction message, encrypts it using DES-ECB, and sends the ciphertext to the server.
-
-**server.py** — Listens for a TCP connection, receives encrypted transaction data, decrypts it, and displays the original message.
-
-**des_ecb.py** — Contains the shared DES encryption and decryption functions and the ECB pattern demonstration.
-
-## 5. Installation
-
-### Requirements
-
-- Python 3
-- pip
-- PyCryptodome
-
-Install the required library:
-
-```bash
+For the cryptographic self-tests, run python3 M3_M4/checks.py after setup. The tests cover known cryptographic results, rejection of altered inputs and client–server exchanges. They add four test payments to the local log.
+Reproduce the original ECB weakness
+The original DES example uses PyCryptodome. From the repository root, install it in a virtual environment and run the block comparison.
+python3 -m venv .venv
+source .venv/bin/activate
 python3 -m pip install pycryptodome
-```
-
-Clone the repository:
-
-```bash
-git clone https://github.com/GeeAshraf/applied_crypto-CW.git
-cd applied_crypto-CW
-```
-
-## 6. Running the Application
-
-### Step 1 — Start the Server
-
-Open a terminal and execute:
-
-```bash
-python3 server.py
-```
-
-Expected output:
-
-```text
-Server is waiting for a client...
-```
-
-### Step 2 — Start the Client
-
-Open another terminal in the same project directory:
-
-```bash
-python3 client.py
-```
-
-Enter a sample transaction:
-
-```text
-transfer 1000
-```
-
-### Step 3 — Encryption and Transmission
-
-The client encrypts the message and sends it to the server.
-
-Example client output:
-
-```text
-Original message: transfer 1000
-Encrypted message: ae2e47e6cb1b52b96faa8660e07cc42a
-Transaction sent to server.
-```
-
-### Step 4 — Server Decryption
-
-The server receives the encrypted transaction and decrypts it using the shared key.
-
-Example output:
-
-```text
-Encrypted transaction: ae2e47e6cb1b52b96faa8660e07cc42a
-Decrypted transaction: transfer 1000
-```
-
-The client and server communicate through the loopback address `127.0.0.1` using TCP port `5001`.
-
-## 7. ECB Pattern Demonstration
-
-ECB mode encrypts each plaintext block independently.
-
-When two plaintext blocks are identical and encrypted using the same key, the resulting ciphertext blocks are also identical.
-
-Run:
-
-```bash
 python3 des_ecb.py
-```
-
-Enter:
-
-```text
-gannaahhgannaahh
-```
-
-Expected output:
-
-```text
-Original message: gannaahhgannaahh
-Encrypted message: d10661a27b80bdddd10661a27b80bdddfeb959b7d4642fcb
-Decrypted message: gannaahhgannaahh
-First block: d10661a27b80bddd
-Second block: d10661a27b80bddd
-Blocks match: True
-```
-
-The first two plaintext blocks contain the same eight characters, `gannaahh`.
-
-Therefore, both produce the same ciphertext:
-
-```text
-Block 1: d10661a27b80bddd
-Block 2: d10661a27b80bddd
-```
-
-This demonstrates how ECB mode reveals repeated patterns in encrypted data.
-
-The additional ciphertext block results from padding.
-
-## 8. Security Limitations
-
-This implementation is intended for educational purposes only.
-
-DES-ECB has several security limitations:
-
-- DES has an effective key length of only 56 bits.
-- ECB reveals repeated plaintext patterns.
-- The encryption key is hardcoded in the source code.
-- The implementation does not provide message authentication or integrity verification.
-- The demonstration uses localhost rather than a deployed mobile-to-mainframe connection.
-
-**This implementation must not be used to protect real financial transactions.**
-
-## 9. Future Improvements — Milestone 3
-
-Milestone 3 will address the security weaknesses identified in this implementation.
-
-Planned improvements include:
-
-- Replacing DES-ECB with AES-256-GCM.
-- Implementing ephemeral Diffie–Hellman key establishment.
-- Introducing RSA digital signatures.
-- Using PKI for identity verification.
-- Providing authenticated encryption and improved key management.
-
-## 10. References
-
-1. [NIST — Data Encryption Standard (DES), FIPS 46-3](https://csrc.nist.gov/pubs/fips/46-3/final)
-2. [NIST — Recommendation for Block Cipher Modes of Operation, SP 800-38A](https://doi.org/10.6028/NIST.SP.800-38A)
-3. [PyCryptodome — Python Cryptographic Library](https://pypi.org/project/pycryptodome/)
-4. [DES Encryption Python Example — BasselTech](https://downloads.basseltech.com/des_encryption.py)
-5. [DES-ECB Python Example — GitHub](https://github.com/DioExtreme/DES-ECB-Python/blob/master/des.py)
-
-## 11. Academic Information
-
-**Module:** KH6037CMD — Applied Cryptography  
-**Institution:** Coventry University Egypt — The Knowledge Hub  
-**Academic Year:** 2026/2027  
-**Milestone:** 2 — Symmetric Encryption
-
----
-
-*Developed as an educational implementation for the KH6037CMD Applied Cryptography coursework.*
+Enter ABCDEFGHABCDEFGH. The first two eight-byte blocks contain identical text. DES-ECB encrypts them to identical ciphertext blocks under the fixed key, and the program prints Blocks match: True. To try the original TCP exchange, run python3 server.py and python3 client.py in separate terminals using the same virtual environment. They communicate on port 5001.
+Where the code lives
+Location	Purpose
+Root-level client.py, server.py and des_ecb.py	Original DES-ECB tunnel and repeated-block example
+M3/	Earlier signed-handshake implementation
+M3_M4/client.py and server.py	Client and bank server for the complete system
+M3_M4/pki_setup.py and common.py	Certificate setup and verification, DH calculations and RSA signatures
+M3_M4/hash_steps.py, aes_gcm.py and channel.py	Key derivation, authenticated encryption and message exchange
+M3_M4/controls.py, audit.py and checks.py	Algorithm policy, key rotation, log verification and self-tests
